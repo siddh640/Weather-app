@@ -1,0 +1,263 @@
+<div class="weather-container" [ngClass]="getBackgroundClass()">
+  <div class="app-header">
+    <h1>🌤️ Global Weather App</h1>
+    <p class="subtitle">Real-time location tracking • Search worldwide • Tourist destinations • All countries</p>
+    
+    <!-- Location Tracking Status -->
+    <div class="location-tracking-status" *ngIf="isTrackingLocation">
+      <span class="tracking-indicator">🔴 Live Tracking</span>
+      <span class="update-info">Updated: {{ getLastUpdateTime() }} ({{ locationUpdateCount }} updates)</span>
+    </div>
+    
+    <!-- Current Location Button -->
+    <div class="header-buttons">
+      <button *ngIf="currentLocationWeather" (click)="showCurrentLocationWeather()" class="current-location-btn" [disabled]="showingCurrentLocation">
+        📍 My Location
+      </button>
+      <button (click)="toggleLocationTracking()" class="tracking-toggle-btn" [ngClass]="{'tracking-active': isTrackingLocation}">
+        {{ isTrackingLocation ? '⏸️ Pause Tracking' : '▶️ Start Tracking' }}
+      </button>
+    </div>
+  </div>
+
+  <!-- Location Permission Request -->
+  <div *ngIf="locationPermissionDenied && !currentLocationWeather" class="location-permission">
+    <div class="permission-card">
+      <h3>📍 Enable Location Access</h3>
+      <p>Allow location access to see weather for your current location</p>
+      <button (click)="requestLocationPermission()" class="enable-location-btn">
+        🌍 Enable Location
+      </button>
+    </div>
+  </div>
+  
+  <form (ngSubmit)="onSubmit(form)" #form="ngForm" class="search-form">
+    <div class="search-input-container">
+      <input
+        id="city-input"
+        type="text"
+        name="city"
+        [(ngModel)]="city"
+        required
+        placeholder="Enter city name (e.g., Mumbai, London, Tokyo, Dubai)"
+        autocomplete="off"
+        [disabled]="loading"
+        (input)="city = $any($event.target).value"
+      >
+      <!-- City Suggestions Dropdown -->
+      <div *ngIf="filteredCities.length > 0" class="city-suggestions">
+        <div 
+          *ngFor="let suggestion of filteredCities" 
+          class="suggestion-item"
+          (click)="searchCity(suggestion)"
+        >
+          {{ suggestion }}
+        </div>
+      </div>
+    </div>
+    <button type="submit" [disabled]="loading || !city.trim()">
+      <span *ngIf="!loading">🔍 Search</span>
+      <span *ngIf="loading">⏳ Loading...</span>
+    </button>
+  </form>
+
+  <!-- Popular Destinations Quick Access -->
+  <div class="popular-destinations">
+    <h3>🏛️ Popular Tourist Destinations</h3>
+    <div class="destination-categories">
+      <div class="category">
+        <h4>🇮🇳 India</h4>
+        <div class="city-buttons">
+          <button (click)="searchCity('Mumbai')" class="city-btn">Mumbai</button>
+          <button (click)="searchCity('Delhi')" class="city-btn">Delhi</button>
+          <button (click)="searchCity('Goa')" class="city-btn">Goa</button>
+          <button (click)="searchCity('Jaipur')" class="city-btn">Jaipur</button>
+          <button (click)="searchCity('Kerala')" class="city-btn">Kerala</button>
+        </div>
+      </div>
+      
+      <div class="category">
+        <h4>🌍 Europe</h4>
+        <div class="city-buttons">
+          <button (click)="searchCity('London')" class="city-btn">London</button>
+          <button (click)="searchCity('Paris')" class="city-btn">Paris</button>
+          <button (click)="searchCity('Rome')" class="city-btn">Rome</button>
+          <button (click)="searchCity('Barcelona')" class="city-btn">Barcelona</button>
+          <button (click)="searchCity('Amsterdam')" class="city-btn">Amsterdam</button>
+        </div>
+      </div>
+      
+      <div class="category">
+        <h4>🌏 Asia</h4>
+        <div class="city-buttons">
+          <button (click)="searchCity('Tokyo')" class="city-btn">Tokyo</button>
+          <button (click)="searchCity('Singapore')" class="city-btn">Singapore</button>
+          <button (click)="searchCity('Bangkok')" class="city-btn">Bangkok</button>
+          <button (click)="searchCity('Dubai')" class="city-btn">Dubai</button>
+          <button (click)="searchCity('Hong Kong')" class="city-btn">Hong Kong</button>
+        </div>
+      </div>
+      
+      <div class="category">
+        <h4>🌎 Americas</h4>
+        <div class="city-buttons">
+          <button (click)="searchCity('New York')" class="city-btn">New York</button>
+          <button (click)="searchCity('Los Angeles')" class="city-btn">Los Angeles</button>
+          <button (click)="searchCity('Toronto')" class="city-btn">Toronto</button>
+          <button (click)="searchCity('Rio de Janeiro')" class="city-btn">Rio de Janeiro</button>
+          <button (click)="searchCity('Buenos Aires')" class="city-btn">Buenos Aires</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Error Message -->
+  <div *ngIf="error" class="error-message">
+    <span class="error-icon">⚠️</span>
+    {{ error }}
+  </div>
+
+  <!-- Weather Card -->
+  <div #weatherCard *ngIf="weather && !loading" class="card">
+    <div class="header">
+      <div class="location">
+        <h2 class="city">{{ weather.name }}, {{ weather.sys.country }}</h2>
+        <p class="condition">{{ weather.weather[0].description | titlecase }}</p>
+        <div class="local-time-info">
+          <p class="local-time">🕐 Local Time: {{ getLocalTime(weather.timezone) }}</p>
+          <p class="local-date">📅 {{ getLocalDate(weather.timezone) }}</p>
+        </div>
+      </div>
+      <div class="summary">
+        <img
+          [src]="'https://openweathermap.org/img/wn/' + weather.weather[0].icon + '@2x.png'"
+          alt="Weather icon"
+          [title]="weather.weather[0].description"
+          class="weather-icon"
+        >
+        <div class="temp">{{ weather.main.temp | number:'1.0-0' }}°C</div>
+        <div class="feels-like">Feels like {{ weather.main.feels_like | number:'1.0-0' }}°C</div>
+      </div>
+    </div>
+    
+    <div class="details">
+      <div class="detail">
+        <span class="label">🌡️ Temperature</span>
+        <span class="value">{{ weather.main.temp_min | number:'1.0-0' }}° - {{ weather.main.temp_max | number:'1.0-0' }}°C</span>
+      </div>
+      <div class="detail">
+        <span class="label">💧 Humidity</span>
+        <span class="value">{{ weather.main.humidity }}%</span>
+      </div>
+      <div class="detail">
+        <span class="label">💨 Wind Speed</span>
+        <span class="value">{{ weather.wind.speed }} m/s</span>
+      </div>
+      <div class="detail">
+        <span class="label">🧭 Wind Direction</span>
+        <span class="value">{{ weather.wind.deg }}°</span>
+      </div>
+      <div class="detail">
+        <span class="label">🔽 Pressure</span>
+        <span class="value">{{ weather.main.pressure }} hPa</span>
+      </div>
+      <div class="detail">
+        <span class="label">👁️ Visibility</span>
+        <span class="value">{{ (weather.visibility / 1000) | number:'1.1-1' }} km</span>
+      </div>
+    </div>
+
+    <!-- Forecast Toggle Button -->
+    <div class="forecast-toggle">
+      <button (click)="toggleForecast()" class="forecast-toggle-btn">
+        <span *ngIf="!showForecast">📅 Show 5-Day Forecast</span>
+        <span *ngIf="showForecast">📅 Hide Forecast</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- 5-Day Weather Forecast -->
+  <div *ngIf="showForecast" class="forecast-section">
+    <div class="forecast-header">
+      <h3>📅 5-Day Weather Forecast</h3>
+      <div *ngIf="forecast" class="rain-prediction">
+        <div class="rain-indicator" [ngClass]="willItRain() ? 'will-rain' : 'no-rain'">
+          <span class="rain-icon">{{ willItRain() ? '🌧️' : '☀️' }}</span>
+          <span class="rain-text">
+            {{ willItRain() ? 'Rain Expected' : 'No Rain Expected' }}
+          </span>
+          <span class="rain-probability">{{ getRainProbability() }}% chance</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Loading State -->
+    <div *ngIf="forecastLoading" class="forecast-loading">
+      <div class="loading-spinner">⏳</div>
+      <p>Loading forecast...</p>
+    </div>
+
+    <!-- Forecast Table -->
+    <div *ngIf="forecast && !forecastLoading && weather" class="forecast-table-container">
+      <div class="forecast-location-info">
+        <h4>📍 {{ weather.name }}, {{ weather.sys.country }}</h4>
+        <p class="timezone-info">🌐 Local Time Zone: UTC {{ weather.timezone > 0 ? '+' : '' }}{{ weather.timezone / 3600 }}h</p>
+      </div>
+      <table class="forecast-table">
+        <thead>
+          <tr>
+            <th>Local Date & Time</th>
+            <th>Weather</th>
+            <th>Temperature</th>
+            <th>Humidity</th>
+            <th>Wind Speed</th>
+            <th>Pressure</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let day of forecast.list | slice:0:40; let i = index" 
+              class="forecast-row" 
+              [ngClass]="{'daily-forecast-row': i % 8 === 0}">
+            <td class="forecast-time-cell">
+              <div class="date-time">
+                <div class="date">{{ getForecastLocalDate(day.dt, weather.timezone) }}</div>
+                <div class="time">{{ getForecastLocalTime(day.dt, weather.timezone) }}</div>
+              </div>
+            </td>
+            <td class="weather-cell">
+              <div class="weather-info">
+                <span class="weather-emoji">{{ getWeatherIcon(day.weather[0].main) }}</span>
+                <span class="weather-desc">{{ day.weather[0].description | titlecase }}</span>
+              </div>
+            </td>
+            <td class="temp-cell">
+              <div class="temp-info">
+                <span class="temp-high">{{ day.main.temp_max | number:'1.0-0' }}°</span>
+                <span class="temp-separator">/</span>
+                <span class="temp-low">{{ day.main.temp_min | number:'1.0-0' }}°</span>
+              </div>
+            </td>
+            <td class="humidity-cell">
+              <span class="detail-value">
+                <span class="detail-icon">💧</span>
+                {{ day.main.humidity }}%
+              </span>
+            </td>
+            <td class="wind-cell">
+              <span class="detail-value">
+                <span class="detail-icon">💨</span>
+                {{ day.wind.speed }} m/s
+              </span>
+            </td>
+            <td class="pressure-cell">
+              <span class="detail-value">
+                <span class="detail-icon">🔽</span>
+                {{ day.main.pressure }} hPa
+              </span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
